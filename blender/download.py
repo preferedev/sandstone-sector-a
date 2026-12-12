@@ -8,6 +8,7 @@ import json
 folder = Path("public/assets/textures")
 folder.mkdir(parents=True, exist_ok=True)
 sources = "yellow_plaster worn_cracked_plaster large_sandstone_blocks cobblestone_floor_08 wood_planks_dirt dark_wood metal_plate metal_plate_02 rusty_metal_02 brown_leather denim_fabric_04 goegap"
+sources += " denim_fabric_06 fabric_leather_01 coast_sand_02"
 
 
 def fetch(name):

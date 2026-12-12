@@ -4,7 +4,7 @@ from math import sin, cos, pi, tau, sqrt
 from pathlib import Path
 from collections import defaultdict
 import struct, json
-import bpy, bmesh
+import bpy
 from mathutils import Vector, Matrix
 
 assets = Path(__file__).resolve().parents[1] / "public" / "assets"
@@ -18,7 +18,8 @@ def paint(name, source, tint, scale=3, metal=0, rough=1):
 
 paint("ochre", "yellow_plaster", (1, 0.78, 0.62), 4)
 paint("lime", "yellow_plaster", (1, 1, 1), 5)
-paint("clay", "worn_cracked_plaster", (1, 0.53, 0.31), 6)
+paint("clay", "yellow_plaster", (1, 0.68, 0.5), 3.2)
+paint("curb", "worn_cracked_plaster", (0.88, 0.76, 0.64), 1.3)
 paint("stone", "large_sandstone_blocks", (1, 0.91, 0.73), 3)
 paint("sand", "cobblestone_floor_08", (1, 0.84, 0.64), 3)
 paint("cedar", "wood_planks_dirt", (1, 0.84, 0.64), 1.9)
@@ -35,11 +36,16 @@ paint("canopy", "denim_fabric_04", (1, 0.24, 0.12), 1)
 paint("leaf", "yellow_plaster", (0.16, 0.36, 0.095), 0.9)
 paint("date", "yellow_plaster", (0.36, 0.52, 0.15), 0.9)
 paint("glass", "metal_plate_02", (0.14, 0.22, 0.26), 2, 0.64, 0.15)
-paint("enamel", "worn_cracked_plaster", (0.38, 0.57, 0.61), 1.6, 0.4)
+paint("enamel", "metal_plate_02", (0.38, 0.57, 0.61), 3.6, 0.4)
 paint("rubber", "brown_leather", (0.08, 0.19, 0.36), 0.36)
 paint("glove", "brown_leather", (0.16, 0.36, 0.59), 0.30)
 paint("weave", "denim_fabric_04", (0.23, 0.16, 0.095), 0.3)
-paint("navy", "denim_fabric_04", (0.53, 0.42, 0.38), 0.55)
+paint("navy", "denim_fabric_04", (0.32, 0.24, 0.17), 0.55)
+paint("canvas", "denim_fabric_04", (0.52, 0.4, 0.22), 0.21)
+paint("ballistic", "denim_fabric_06", (1, 0.85, 0.52), 0.165)
+paint("hide", "fabric_leather_01", (0.19, 0.36, 0.41), 0.31, 0, 0.82)
+paint("binding", "brown_leather", (0.5, 0.83, 0.84), 0.14)
+paint("twill", "denim_fabric_04", (0.47, 0.31, 0.15), 0.32)
 paint("khaki", "denim_fabric_04", (1, 0.59, 0.245), 0.51)
 paint("olive", "yellow_plaster", (0.26, 0.30, 0.25), 0.52)
 paint("tan", "brown_leather", (0.9, 1, 1), 0.45)
@@ -71,14 +77,14 @@ class Mesh:
     def place(self, x=0, y=0, z=0, angle=0):
         self.matrix = Matrix.Translation((x, y, z)) @ Matrix.Rotation(angle, 4, "Z")
 
-    def append(self, vertices, faces, mat, bevel=0, smooth=False):
-        verts, polys, colors = self.groups[bevel, smooth]
+    def append(self, vertices, faces, mat, bevel=0, smooth=False, subdiv=0):
+        verts, polys, colors = self.groups[bevel, smooth, subdiv]
         start = len(verts)
         verts.extend(self.matrix @ Vector(v) for v in vertices)
         polys.extend([start + i for i in face] for face in faces)
         colors.extend([mat] * len(faces))
 
-    def loft(self, rings, mat, smooth=True, bevel=0, caps=True):
+    def loft(self, rings, mat, smooth=True, bevel=0, caps=True, subdiv=0):
         n = len(rings[0])
         faces = []
         for row in range(len(rings) - 1):
@@ -93,7 +99,7 @@ class Mesh:
                     list(range((len(rings) - 1) * n, len(rings) * n)),
                 ]
             )
-        self.append([v for r in rings for v in r], faces, mat, bevel, smooth)
+        self.append([v for r in rings for v in r], faces, mat, bevel, smooth, subdiv)
 
     def profile(self, rows, mat, n=24, power=1, axis="Z", bevel=0):
         # Rows: axial position, lateral and depth radii, two centre offsets.
@@ -163,7 +169,7 @@ class Mesh:
     def build(self, name):
         bpy.ops.object.select_all(action="DESELECT")
         objs = []
-        for (bevel, smooth), (verts, faces, colors) in self.groups.items():
+        for (bevel, smooth, subdiv), (verts, faces, colors) in self.groups.items():
             mesh = bpy.data.meshes.new(name)
             mesh.from_pydata(verts, [], faces)
             mesh.update()
@@ -176,6 +182,11 @@ class Mesh:
             ob = bpy.data.objects.new(name, mesh)
             bpy.context.collection.objects.link(ob)
             bpy.context.view_layer.objects.active = ob
+            if subdiv:
+                mod = ob.modifiers.new("Cloth folds", "SUBSURF")
+                mod.levels = subdiv
+                bpy.ops.object.modifier_apply(modifier=mod.name)
+                mesh = ob.data
             if bevel:
                 mod = ob.modifiers.new("Edge wear", "BEVEL")
                 mod.width = bevel
@@ -216,6 +227,7 @@ def export(name):
         export_draco_position_quantization=16,
         export_draco_texcoord_quantization=16,
         export_draco_normal_quantization=12,
+        export_vertex_color="ACTIVE",
         export_materials="EXPORT",
         export_cameras=False,
         export_lights=False,

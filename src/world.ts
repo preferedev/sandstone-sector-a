@@ -1,7 +1,9 @@
 import * as T from "three";
+import { archDust, lighting } from "./lighting";
+import { courtyardMaterials, costumeMaterial } from "./surfaces";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
-import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
+import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { acceleratedRaycast, computeBoundsTree } from "three-mesh-bvh";
 export const V = T.Vector3;
 export const clamp = T.MathUtils.clamp;
@@ -34,15 +36,15 @@ export function place(x: number, n: number, height = 0) {
   return new V(x, elevation(x, -n, height), -n);
 }
 export const renderer = new T.WebGLRenderer({
-  antialias: true,
+  // The composer applies FXAA. Multisampling its fullscreen output adds a resolve.
+  antialias: false,
   powerPreference: "high-performance",
 });
 renderer.toneMapping = T.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.04;
+renderer.toneMappingExposure = 1.08;
 renderer.outputColorSpace = T.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
-renderer.autoClear = false;
 document.body.prepend(renderer.domElement);
 export const camera = new T.PerspectiveCamera(68, 1, 0.04, 155);
 export const first = new T.PerspectiveCamera(57, 1, 0.015, 4);
@@ -50,9 +52,12 @@ export const world = new T.Scene();
 export const view = new T.Scene();
 export const arms = new T.Group();
 view.add(arms);
+const post = lighting(renderer, world, camera, view, first);
+export const tickDust = archDust(world);
 function resize() {
   renderer.setSize(innerWidth, innerHeight);
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.4));
+  post.resize();
   for (const cam of [camera, first]) {
     cam.aspect = innerWidth / innerHeight;
     cam.updateProjectionMatrix();
@@ -61,7 +66,9 @@ function resize() {
 resize();
 window.addEventListener("resize", resize);
 export const sun = new T.DirectionalLight(0xffe2b8, 3.82);
-sun.position.set(-23.1, 30, -13.8);
+sun.position.set(-20.4, 30, 17.7);
+sun.shadow.autoUpdate = false;
+sun.shadow.needsUpdate = true;
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
 Object.assign(sun.shadow.camera, {
@@ -76,13 +83,21 @@ sun.shadow.normalBias = 0.024;
 sun.shadow.bias = -0.00012;
 sun.shadow.radius = 1.52;
 world.add(sun, new T.HemisphereLight(0xc1dbff, 0xf2b681, 0.86));
-world.fog = new T.FogExp2(0xf1d3ac, 0.0102);
+world.fog = new T.FogExp2(0xe7ceb3, 0.0112);
 const key = new T.DirectionalLight(0xffebcf, 2.5);
 key.position.set(-2, 4, 1);
 view.add(key, new T.HemisphereLight(0xdde8ff, 0xffcc99, 1.14));
 export const flash = new T.PointLight(0xffaa52, 0, 2);
 view.add(flash);
 export const avatars: T.Group[] = [];
+export function cloneAvatar(team: number) {
+  const model = avatars[team].clone();
+  // Clones share the geometry's BVH but Three.js omits per-mesh method overrides.
+  model.traverse((obj) => {
+    if (obj instanceof T.Mesh) obj.raycast = acceleratedRaycast;
+  });
+  return model;
+}
 export const equipment: T.Group[] = [];
 export const walls: T.Box3[] = [];
 export let arena: T.Group;
@@ -106,7 +121,7 @@ export async function load(update: (v: number) => void) {
         return model.scene;
       }),
     ),
-    new RGBELoader().loadAsync("/assets/textures/goegap_sky.hdr"),
+    new HDRLoader().loadAsync("/assets/textures/goegap_sky.hdr"),
     new T.TextureLoader().loadAsync("/assets/textures/sector_a_lightmap.webp"),
     fetch("/assets/models/collision.json").then(
       (r) => r.json() as Promise<number[][]>,
@@ -121,14 +136,15 @@ export async function load(update: (v: number) => void) {
       ),
     );
   }
+  const weather = await courtyardMaterials(walls);
   sky.mapping = T.EquirectangularReflectionMapping;
   const pmrem = new T.PMREMGenerator(renderer);
   const env = pmrem.fromEquirectangular(sky);
   pmrem.dispose();
   world.background = sky;
-  world.backgroundIntensity = 0.56;
+  world.backgroundIntensity = 2.3;
   world.environment = view.environment = env.texture;
-  world.environmentIntensity = 0.38;
+  world.environmentIntensity = 0.5;
   view.environmentIntensity = 0.68;
   lightmap.flipY = false;
   lightmap.channel = 1;
@@ -138,7 +154,7 @@ export async function load(update: (v: number) => void) {
   equipment.push(...scenes.slice(3));
   arms.add(...equipment);
   world.add(arena);
-  const textures = new Map<string, T.Texture>();
+  const textures = new Map<ImageBitmap, T.Texture>();
   for (const scene of scenes) {
     scene.traverse((obj) => {
       if (!(obj instanceof T.Mesh)) return;
@@ -152,9 +168,12 @@ export async function load(update: (v: number) => void) {
         const tex = mat[key];
         if (!tex) continue;
         tex.anisotropy = 4;
-        const url = tex.image.src;
-        if (!textures.has(url)) textures.set(url, tex);
-        mat[key] = textures.get(url)!;
+        if (!textures.has(tex.image)) textures.set(tex.image, tex);
+        mat[key] = textures.get(tex.image)!;
+      }
+      if (scene !== arena) costumeMaterial(mat, avatars.includes(scene));
+      if (avatars.includes(scene)) {
+        computeBoundsTree.call(obj.geometry);
       }
       if (scene === arena) {
         if (obj.geometry.attributes.uv1) {
@@ -163,6 +182,7 @@ export async function load(update: (v: number) => void) {
           obj.material.lightMapIntensity = 2.05;
         }
         if (["leaf", "date"].includes(mat.name)) mat.side = T.DoubleSide;
+        weather(obj.material);
         computeBoundsTree.call(obj.geometry);
         obj.raycast = acceleratedRaycast;
       }
@@ -197,10 +217,5 @@ export function canMove(p: T.Vector3, height: number, r = 0.31) {
   );
 }
 export function draw(showHands: boolean) {
-  renderer.clear();
-  renderer.render(world, camera);
-  if (showHands) {
-    renderer.clearDepth();
-    renderer.render(view, first);
-  }
+  post.draw(showHands);
 }

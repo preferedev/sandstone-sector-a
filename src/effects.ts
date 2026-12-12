@@ -9,6 +9,7 @@ import {
   sites,
   equipment,
   flash,
+  tickDust,
   arms,
   first,
 } from "./world";
@@ -56,6 +57,32 @@ const motes: {
   kind: string;
 }[] = [];
 const marks: T.Mesh[] = [];
+const streakGeometry = new T.CylinderGeometry(0.003, 0.009, 1, 6);
+const streakMaterial = new T.MeshBasicMaterial({
+  color: 0xffcc86,
+  transparent: true,
+  opacity: 0.59,
+  depthWrite: false,
+  blending: T.AdditiveBlending,
+});
+const tracers: {
+  mesh: T.Mesh;
+  start: T.Vector3;
+  travel: T.Vector3;
+  age: number;
+}[] = [];
+export function trace(start: T.Vector3, end: T.Vector3) {
+  const travel = end.clone().sub(start);
+  const mesh = new T.Mesh(streakGeometry, streakMaterial);
+  mesh.position.copy(start);
+  mesh.scale.y = 0;
+  mesh.quaternion.setFromUnitVectors(
+    new V(0, 1, 0),
+    travel.clone().normalize(),
+  );
+  world.add(mesh);
+  tracers.push({ mesh, start, travel, age: 0 });
+}
 const holes = new T.CircleGeometry(0.049, 11);
 const markMat = new T.MeshBasicMaterial({
   color: 0x281910,
@@ -90,18 +117,23 @@ export function impact(p: T.Vector3, hit?: T.Intersection) {
     marks.push(mark);
     world.add(mark);
     if (marks.length > 52) marks.shift()!.removeFromParent();
-    const wood = /cedar|timber/.test((hit.object as T.Mesh<T.BufferGeometry,T.Material>).material.name);
+    const wood = /cedar|timber/.test(
+      (hit.object as T.Mesh<T.BufferGeometry, T.Material>).material.name,
+    );
     for (let i = 0; i < 5; i++)
       mist(
         p,
-        new V().randomDirection().add(normal),
+        new V()
+          .randomDirection()
+          .addScaledVector(normal, 1.25)
+          .multiplyScalar(0.8 + Math.random()),
         wood ? 0xaa7952 : 0xe6c29a,
       );
   }
   for (let i = 0; i < 9; i++) {
     const spark = debris.clone();
     spark.position.copy(p);
-    spark.scale.setScalar(1 + Math.random());
+    spark.scale.set(0.56, 1 + Math.random() * 2.6, 0.56);
     world.add(spark);
     motes.push({
       object: spark,
@@ -111,7 +143,7 @@ export function impact(p: T.Vector3, hit?: T.Intersection) {
     });
   }
 }
-export function fireFx(index: number) {
+export function fireFx(index: number, end: T.Vector3) {
   const tip = new V(0, 0.014, -[0.64, 0.74, 0.88, 0.17][index]).applyMatrix4(
     arms.matrixWorld,
   );
@@ -125,11 +157,9 @@ export function fireFx(index: number) {
     .unproject(camera)
     .sub(camera.position)
     .normalize();
-  mist(
-    camera.position.clone().addScaledVector(dir, 0.84),
-    new V(0.13, 0.32, 0),
-    0xb5afa7,
-  );
+  const origin = camera.position.clone().addScaledVector(dir, 0.84);
+  trace(origin, end);
+  mist(origin, new V(0.13, 0.32, 0), 0xb5afa7);
   const shell = casing.clone();
   shell.position.set(0.21, -0.08, -0.52).applyMatrix4(camera.matrixWorld);
   world.add(shell);
@@ -190,7 +220,7 @@ export function preview() {
   arc.geometry = new T.BufferGeometry().setFromPoints(points);
   arc.computeLineDistances();
 }
-let flying:
+export let flying:
   | {
       path: ReturnType<typeof trajectory>;
       model: T.Group;
@@ -202,13 +232,7 @@ export function toss(land: (score: number) => void) {
   if (flying) return false;
   const model = equipment[4].clone();
   model.visible = true;
-  model.traverse((child) => {
-    if (
-      child instanceof T.Mesh &&
-      ["glove", "rubber", "navy", "weave"].includes(child.material.name)
-    )
-      child.visible = false;
-  });
+  model.getObjectByName("Hands")!.removeFromParent();
   const path = trajectory();
   model.position.copy(path.points[0]);
   flying = { path, model, step: 0, land };
@@ -256,13 +280,16 @@ function cloudMaterial() {
  varying vec3 spot;
  float noise3(vec3 p){return texture(field,p/64.).r;}
  void main(){
- vec3 p=spot*3.-vec3(age*.27,age*.44,0.);
+ vec3 p=spot*4.4-vec3(age*.27,age*.44,0.);
+ p+=vec3(noise3(p+5.),noise3(p+2.),noise3(p-4.))*.76;
  float f=noise3(p)*.54+noise3(p*2.3)*.26+noise3(p*5.6)*.14+noise3(p*13.)*.06;
- float d=length(spot*vec3(1.,1.13,1.))+.58*(.5-f);
- float density=(1.-smoothstep(.47,.93,d))*min(1.,(9.-age)*.7);
+ float d=length(spot*vec3(1.,1.13,1.))+.98*(.5-f);
+ float density=(1.-smoothstep(.56,.91,d))*min(1.,(9.-age)*.7);
  density*=1.-gap*(1.-smoothstep(.035,.16,length(cross(spot-line,way))));
- float sun=.51+.35*dot(spot,vec3(-.53,.8,-.27))+.52*(f-.5);
- gl_FragColor=vec4(mix(vec3(.17,.18,.2),vec3(.9,.82,.72),sun),density*.48);
+ vec3 lightDir=vec3(-.53,.8,.32);
+ float shade=noise3(p+lightDir*.55);
+ float sun=clamp(.37+.56*dot(spot,lightDir)+1.46*(f-.5)-.63*(shade-.5),0.,1.);
+ gl_FragColor=vec4(mix(vec3(.083,.09,.11),vec3(.85,.77,.67),sun),density*.64);
  }`,
   });
 }
@@ -286,6 +313,7 @@ export function partSmoke(pos: T.Vector3, dir: T.Vector3) {
   }
 }
 export function resetFx() {
+  for (const { mesh } of tracers.splice(0)) mesh.removeFromParent();
   flying?.model.removeFromParent();
   flying = undefined;
   for (const m of clouds.splice(0)) {
@@ -301,6 +329,22 @@ export function resetFx() {
   light.visible = false;
 }
 export function tickEffects(delta: number) {
+  tickDust(delta);
+  for (let i = tracers.length - 1; i >= 0; i--) {
+    const path = tracers[i];
+    const t = path.age / 0.047;
+    if (t >= 1) {
+      path.mesh.removeFromParent();
+      tracers.splice(i, 1);
+      continue;
+    }
+    const head = Math.min(1, t + 0.38);
+    path.mesh.scale.y = path.travel.length() * (head - t);
+    path.mesh.position
+      .copy(path.start)
+      .addScaledVector(path.travel, (head + t) * 0.5);
+    path.age += delta;
+  }
   flash.intensity = Math.max(0, flash.intensity - 64 * delta);
   light.visible = flash.intensity > 0;
   for (const m of [...clouds]) {

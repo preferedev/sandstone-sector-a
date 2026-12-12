@@ -283,7 +283,11 @@ export function hud(g: Match) {
           "</b>" +
           clock +
           "<b>" +
-          (practice ? g.kills + " / 6" : g.throws + " THROWS") +
+          (practice
+            ? g.kills + " / 6"
+            : g.throws === 1
+              ? "1 THROW"
+              : g.throws + " THROWS") +
           "</b>",
   );
   html(

@@ -5,7 +5,9 @@ import {
   camera,
   world,
   arms,
-  avatars,
+  cloneAvatar,
+  sun,
+  walls as wallList,
   equipment,
   canMove,
   surface,
@@ -108,10 +110,10 @@ class Bot extends Actor {
     super(name, team);
     this.pos = place(location[0], location[1], location[2]);
     this.origin = this.pos.clone();
-    this.model = avatars[team].clone();
+    this.model = cloneAvatar(team);
     this.model.visible = true;
     this.model.position.copy(this.pos);
-    this.model.rotation.y = team ? Math.PI : 0;
+    this.model.rotation.set(0, team ? Math.PI : 0, 0);
     this.course = team ? route.length - 2 : 0;
     world.add(this.model);
   }
@@ -144,7 +146,6 @@ function ground(p: T.Vector3) {
   }
   return h;
 }
-import { walls as wallList } from "./world";
 const eye = (a: Actor) => a.pos.clone().add(new V(0, 1.57, 0));
 function obscured(a: T.Vector3, b: T.Vector3) {
   const line = new T.Line3(a, b);
@@ -191,6 +192,8 @@ export class Match {
   velocity = new V();
   crouch = 0;
   sway = new T.Vector2();
+  swayVelocity = new T.Vector2();
+  stride = 0;
   walk = 0;
   fire = false;
   kick = 0;
@@ -218,6 +221,7 @@ export class Match {
   previewAt = 0;
   stopAt = -1;
   spawn(mode: number, again = false) {
+    sun.shadow.needsUpdate = true;
     this.mode = mode;
     this.player = new Actor("You", 0);
     this.player.pos = mode === 2 ? place(3, -6) : place(2.58, -15.88);
@@ -257,6 +261,9 @@ export class Match {
     this.pitch = -0.014;
     this.keys.clear();
     this.velocity.set(0, 0, 0);
+    this.sway.set(0, 0);
+    this.swayVelocity.set(0, 0);
+    this.stride = 0;
     this.recoilOffset.set(0, 0);
     this.ammo = capacity.slice();
     this.reserve = capacity.map((n) => n * 3);
@@ -323,10 +330,8 @@ export class Match {
       (this.zoom === 1 ? 0.41 : this.zoom === 2 ? 0.18 : 1);
     this.yaw -= dx * scale;
     this.pitch = clamp(this.pitch - dy * scale, -1.49, 1.49);
-    this.sway.set(
-      clamp(dx * 0.00027, -0.02, 0.02),
-      clamp(dy * 0.00027, -0.02, 0.02),
-    );
+    this.swayVelocity.x = clamp(this.swayVelocity.x + dx * 0.003, -0.72, 0.72);
+    this.swayVelocity.y = clamp(this.swayVelocity.y + dy * 0.003, -0.72, 0.72);
   }
   key(code: string) {
     this.keys.add(code);
@@ -344,7 +349,7 @@ export class Match {
       this.inspect = this.zoom = 0;
       audio.play("click");
     }
-    if (code === "KeyT" && this.mode === 2) {
+    if (code === "KeyT" && this.mode === 2 && !fx.flying) {
       this.target = (this.target + 1) % sites.length;
       this.coverage = -1;
       fx.target(this.target);
@@ -370,9 +375,10 @@ export class Match {
     const onGround = p.y <= ground(p) + 0.012;
     const speed = crouched ? 1.9 : silent ? 2.45 : 5.6;
     const vel = this.velocity;
+    const reversing = onGround && vel.dot(desired) < -0.4;
     if (onGround) {
       const old = this.speed;
-      if (vel.dot(desired) < -0.4) {
+      if (reversing) {
         vel.x = vel.z = 0;
         this.stopAt = this.time;
       } else {
@@ -387,7 +393,8 @@ export class Match {
       (onGround ? 80 : 9) * dt,
       Math.max(0, speed - vel.dot(desired)),
     );
-    vel.addScaledVector(desired, gain);
+    // A direction change cancels momentum for this frame, across all substeps.
+    if (this.stopAt !== this.time) vel.addScaledVector(desired, gain);
     const height = 1.8 - this.crouch * 0.55;
     advance(p, "x", vel.x * dt, height);
     advance(p, "z", vel.z * dt, height);
@@ -413,7 +420,22 @@ export class Match {
     }
   }
   pose(dt: number) {
-    const bob = Math.min(1, this.speed / 5.6);
+    // Closed-form critically damped spring keeps sway independent of event rate.
+    const frequency = 19;
+    const decay = Math.exp(-frequency * dt);
+    for (const axis of ["x", "y"] as const) {
+      const impulse = this.swayVelocity[axis] + frequency * this.sway[axis];
+      this.sway[axis] = (this.sway[axis] + dt * impulse) * decay;
+      this.swayVelocity[axis] =
+        (this.swayVelocity[axis] - dt * frequency * impulse) * decay;
+    }
+    this.stride = T.MathUtils.damp(
+      this.stride,
+      Math.min(1, this.speed / 5.6),
+      14,
+      dt,
+    );
+    const bob = this.stride;
     const scoped = this.zoom > 0;
     camera.position.copy(this.player.pos);
     camera.position.y +=
@@ -428,39 +450,58 @@ export class Match {
     camera.fov = this.zoom === 1 ? 28 : this.zoom === 2 ? 12 : 68;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    const inspect = Math.sin((Math.PI * this.inspect) / 1.78);
-    const loading = Math.sin((Math.PI * this.reload) / 1.75);
-    const drop = loading * 0.18 + this.equip * 0.8;
+    const ease = T.MathUtils.smoothstep;
+    const progress = 1 - this.inspect / 1.78;
+    const inspect = ease(progress, 0, 0.3) * (1 - ease(progress, 0.69, 1));
+    const turn = inspect * Math.sin(progress * Math.PI * 2);
+    const phase = 1 - this.reload / 1.75;
+    const loading = ease(phase, 0, 0.24) * (1 - ease(phase, 0.72, 1));
+    const change = ease(phase, 0.18, 0.44) * (1 - ease(phase, 0.51, 0.7));
+    const settle = Math.sin(Math.PI * ease(phase, 0.69, 0.96));
+    const drop = loading * 0.054 + this.equip * 0.8 - settle * 0.016;
     const short = this.slot === 3;
     const utility = this.slot === 4;
     arms.position.set(
       (utility ? 0.192 : short ? 0.152 : 0.173) +
         Math.sin(this.walk) * bob * 0.009 -
         this.sway.x -
-        0.084 * inspect,
+        0.068 * inspect -
+        0.047 * loading,
       (utility ? -0.153 : short ? -0.163 : -0.166) -
         drop +
         this.kick * 0.013 +
         this.sway.y +
         Math.cos(this.walk * 2) * bob * 0.006 +
-        0.059 * inspect,
+        0.054 * inspect +
+        0.008 * turn,
       -(utility ? 0.504 : short ? 0.459 : 0.472) +
         this.kick * 0.063 -
         0.12 * inspect,
     );
     arms.rotation.set(
-      0.061 + this.kick * 0.12 - drop - 0.095 * inspect,
-      0.113 + inspect * 0.93,
-      -0.042 - 0.64 * loading + 0.46 * inspect,
+      0.061 +
+        this.kick * 0.113 -
+        drop -
+        0.095 * inspect +
+        0.17 * loading -
+        0.076 * settle,
+      0.113 + inspect * 0.84 + turn * 0.16 + 0.23 * loading,
+      -0.042 -
+        0.84 * loading +
+        0.37 * inspect -
+        0.38 * turn +
+        0.012 * bob * Math.sin(this.walk),
       "YXZ",
     );
     const model = equipment[this.slot];
     const cycle = model.getObjectByName("Cycle");
-    if (cycle) cycle.position.z = this.kick * 0.053;
+    if (cycle) cycle.position.z = this.kick * 0.053 + 0.052 * settle;
     const insert = model.getObjectByName("Insert");
-    if (insert) insert.position.y = -loading * 0.3;
+    if (insert) {
+      insert.position.y = -change * 0.31;
+      insert.rotation.x = change * 0.34;
+    }
     arms.updateMatrixWorld();
-    this.sway.multiplyScalar(Math.exp(-dt * 13));
   }
   damage(a: Actor, by: Actor, amount: number, zone = 1) {
     const absorbed = Math.min(a.armor, amount * 0.22);
@@ -468,7 +509,10 @@ export class Match {
     a.hp = Math.max(0, a.hp - amount + absorbed);
     if (a === this.player) this.dmgTime = this.time;
     if (a.hp > 0) return;
-    if (a instanceof Bot) a.model.visible = false;
+    if (a instanceof Bot) {
+      a.model.visible = false;
+      sun.shadow.needsUpdate = true;
+    }
     if (by === this.player) this.kills++;
     this.feed.unshift({
       from: by.name,
@@ -532,6 +576,7 @@ export class Match {
     const pos = camera.position;
     const wall = surface(pos, dir);
     const ray = new T.Raycaster(pos, dir, 0.04, wall?.distance ?? 100);
+    ray.firstHitOnly = true;
     let victim: Bot | undefined, point: T.Vector3 | undefined;
     for (const bot of this.bots) {
       if (!bot.hp) continue;
@@ -571,7 +616,10 @@ export class Match {
       audio.play(zone === 0 ? "ping" : "tag");
     } else if (!victim && wall) fx.impact(wall.point, wall);
     fx.partSmoke(pos, dir);
-    fx.fireFx(i);
+    fx.fireFx(
+      i,
+      point ?? wall?.point ?? dir.clone().multiplyScalar(75).add(pos),
+    );
     audio.play("shot", i);
     this.kick = 1;
     const pattern = patterns[i];
@@ -580,6 +628,7 @@ export class Match {
     this.sequence++;
   }
   think() {
+    if (this.mode === 1) sun.shadow.needsUpdate = true;
     const living = this.alive;
     for (const bot of this.bots) {
       if (!bot.hp) continue;
@@ -619,6 +668,9 @@ export class Match {
         if (bot.delay > 0.46 && this.time > bot.next) {
           bot.next = this.time + 0.39 + Math.random() * 0.41;
           audio.play("shot", bot.team, eyes);
+          const start = eyes.clone().lerp(eye(enemy), 0.08);
+          start.y -= 0.16;
+          fx.trace(start, eye(enemy).add(new V(0, -0.26, 0)));
           if (Math.random() < 0.52)
             this.damage(enemy, bot, 18 + Math.random() * 18);
         }
@@ -660,6 +712,7 @@ export class Match {
   frame(dt: number) {
     if (!this.playing || this.paused) return;
     if (this.finished) {
+      fx.tickEffects(dt);
       if (this.nextRound && (this.nextRound -= dt) <= 0) {
         this.round++;
         this.spawn(1, true);
@@ -669,11 +722,17 @@ export class Match {
     this.time += dt;
     this.equip = Math.max(0, this.equip - dt);
     this.inspect = Math.max(0, this.inspect - dt);
-    this.kick *= Math.exp(-dt * 21);
+    this.kick *= Math.exp(-dt * 17);
     if (this.time - this.last > 0.135)
       this.recoilOffset.multiplyScalar(Math.exp(-dt * 13));
     if (this.reload > 0) {
+      const previous = this.reload;
       this.reload = Math.max(0, this.reload - dt);
+      if (
+        (previous > 1.21 && this.reload <= 1.21) ||
+        (previous > 0.54 && this.reload <= 0.54)
+      )
+        audio.play("click");
       if (!this.reload) {
         const refill = Math.min(
           capacity[this.slot] - this.ammo[this.slot],

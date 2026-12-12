@@ -263,6 +263,58 @@ solid(-4.4, -8, 2.6, 7, 1.08, 5.2, "clay")
 solid(11.45, -8, 2.66, 9.12, 1.08, 5.32, "ochre")
 solid(1.1, 10.36, 3.5, 5.8, 0.88, 3, "ochre")
 solid(-8.9, 10.36, 3.66, 2.2, 0.9, 3.32, "ochre")
+for x, y, z, w, h in [
+    (-4.4, -8.54, 0, 7, 5.2),
+    (11.45, -8.54, 0, 9.12, 5.32),
+    (1.1, 9.92, 2, 5.8, 3),
+]:
+    for dz, d, m in [
+        (0.26, 0.52, "stone"),
+        (0.59, 0.09, "curb"),
+        (h - 0.42, 0.065, "timber"),
+        (h - 0.24, 0.17, "jade"),
+        (h, 0.24, "lime"),
+    ]:
+        s(x, y, z + dz, w + 0.08, 0.24 if dz < h else 0.65, d, m, 0.022)
+    for i in range(int(w / 0.28)):
+        u = x - w / 2 + 0.14 + i * 0.28
+        s(u, y - 0.137, z + h - 0.24, 0.113, 0.026, 0.113, "patch", 0.005, 0, pi / 4)
+    for i in range(int(w)):
+        s(x - w / 2 + i + 0.5, y - 0.21, z + 0.091, 0.984, 0.44, 0.19, "curb", 0.033)
+    for k in [-1, 1]:
+        u = x + k * (w * 0.5 - 0.22)
+        s(u, y - 0.08, z + h / 2, 0.31, 0.24, h, "lime", 0.028)
+        for i in range(3):
+            s(
+                u,
+                y - 0.14,
+                z + h - 0.52 - i * 0.16,
+                0.45,
+                0.44 - i * 0.08,
+                0.16,
+                "lime",
+                0.02,
+            )
+for x, y in [(-1.45, -8.61), (7.53, -8.61), (-1.39, 9.85)]:
+    detail.line(
+        [(x, y, 3.54), (x, y - 0.61, 3.54), (x, y - 0.61, 3.15)], 0.024, "steel"
+    )
+    detail.profile(
+        [
+            (z, r, r, x, y - 0.61)
+            for z, r in [(2.51, 0.044), (2.65, 0.19), (3, 0.19), (3.18, 0.045)]
+        ],
+        "brass",
+        8,
+    )
+    for z in [2.62, 3.01]:
+        detail.rod((x, y - 0.61, z), (x, y - 0.61, z + 0.057), 0.205, "steel", n=8)
+    for j in range(8):
+        a, b = x + 0.192 * cos(j * pi / 4), y - 0.61 + 0.192 * sin(j * pi / 4)
+        detail.rod((a, b, 2.63), (a, b, 3.04), 0.016, "steel")
+for x in [-8.34, 8.34]:
+    for i in range(14):
+        s(x, -19 + i * 0.67, 0.061, 0.33, 0.64, 0.118, "curb", 0.021)
 
 
 # Painted sector marks
@@ -360,7 +412,7 @@ for args in [
     (12, 9, 0, 1.9),
 ]:
     crate(*args)
-for x, y, z in [(4.2, -13, 0), (-6, 3, 0), (-6.9, 3.6, 0), (-3, 15, 2), (14, 1, -0.72)]:
+for x, y, z in [(6.7, -11, 0), (-6, 3, 0), (-6.9, 3.6, 0), (-3, 15, 2), (14, 1, -0.72)]:
     colliders.append([x, y, z + 0.58, 0.81, 0.81, 1.16])
     detail.profile(
         [
@@ -466,7 +518,7 @@ for x, y, z in [(8, 24, 15), (-21, 7, 13), (21, -14, 12)]:
 for x, y, z, w in [
     (-12, 6, 6.54, 7.7),
     (12, 19, 4.1, 7),
-    (1, -7.5, 6.4, 8),
+    (-4.45, -8.2, 5.64, 6.6),
     (-4, 19, 6.7, 7),
 ]:
     for i in range(26):
@@ -573,6 +625,42 @@ for i in range(570):
     detail.oval(
         x, y, -0.72 if x > 10 and -4 < y < 2 else 0, r, r * 0.72, r * 0.54, "stone", 8
     )
+
+# Scatter chips outside the footprints of crates, doorways and curbs.
+for x, y, h, w, d, height in colliders:
+    base = h - height / 2
+    if base > 3.5 or base not in (0, 2, 3.4):
+        continue
+    for _ in range(min(32, int(5 * (w + d)))):
+        k = random.choice([-1, 1])
+        spread = 0.12 + random.random() ** 3 * 0.9
+        if random.random() < w / (w + d):
+            u, v = x + rnd(-0.5, 0.5) * w, y + k * (d / 2 + spread)
+        else:
+            u, v = x + k * (w / 2 + spread), y + rnd(-0.5, 0.5) * d
+        if (
+            abs(u) > 15.9
+            or abs(v) > 19.8
+            or (base == 2 and v < 10)
+            or (base == 3.4 and u > -8)
+        ):
+            continue
+        r = 0.012 + random.random() ** 3 * 0.075
+        radii = [rnd(0.65, 1.2) * r for i in range(9)]
+        detail.loft(
+            [
+                [
+                    (
+                        u + radius * size * cos(i * tau / 9),
+                        v + 0.72 * radius * size * sin(i * tau / 9),
+                        base + z * radius,
+                    )
+                    for i, radius in enumerate(radii)
+                ]
+                for size, z in [(1, -0.11), (0.94, 0.22), (0.43, 0.49), (0.21, 0.51)]
+            ],
+            random.choice(["stone", "curb", "lime"]),
+        )
 
 (assets / "models" / "collision.json").write_text(json.dumps(colliders))
 building = shell.build("Masonry")

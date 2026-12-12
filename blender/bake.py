@@ -16,6 +16,11 @@ def bake(ob):
         angle_limit=1.19, island_margin=0.0018, margin_method="FRACTION"
     )
     bpy.ops.object.mode_set(mode="OBJECT")
+    scene = optix_scene()
+    bake_lightmap(scene, ob)
+
+
+def optix_scene():
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "GPU"
@@ -27,6 +32,39 @@ def bake(ob):
         if device.use:
             print("Baking with", device.name, flush=True)
     assert any(d.use for d in prefs.devices)
+    return scene
+
+
+def costume_occlusion():
+    """Store Cycles visibility on the moving assets, including seams and folds."""
+    scene = optix_scene()
+    scene.cycles.samples = 32
+    bpy.ops.object.select_all(action="SELECT")
+    for obj in scene.objects:
+        obj.data.color_attributes.new(
+            name="Visibility", type="FLOAT_COLOR", domain="POINT"
+        )
+    bpy.ops.object.bake(type="AO", target="VERTEX_COLORS")
+    for obj in scene.objects:
+        colors = obj.data.color_attributes["Visibility"].data
+        rgba = np.empty((len(colors), 4), np.float32)
+        colors.foreach_get("color", rgba.ravel())
+        rgba[:, :3] = 0.31 + 0.69 * rgba[:, :3]
+        # Bake the change of surface normal across adjacent edges into alpha.
+        # Only metal shaders sample this channel as a wear/roughness mask.
+        edges = np.empty((len(obj.data.edges), 2), np.int32)
+        obj.data.edges.foreach_get("vertices", edges.ravel())
+        normals = np.empty((len(colors), 3), np.float32)
+        obj.data.vertices.foreach_get("normal", normals.ravel())
+        bends = np.linalg.norm(normals[edges[:, 0]] - normals[edges[:, 1]], axis=1)
+        wear = np.zeros(len(colors), np.float32)
+        for index in edges.T:
+            np.maximum.at(wear, index, bends)
+        rgba[:, 3] = 1 - np.clip((wear - 0.14) * 1.5, 0, 1)
+        colors.foreach_set("color", rgba.ravel())
+
+
+def bake_lightmap(scene, ob):
     scene.world = bpy.data.worlds.new("Sky")
     scene.world.use_nodes = True
     world = scene.world.node_tree
@@ -40,7 +78,7 @@ def bake(ob):
     sun.color = (1, 0.83, 0.64)
     light = bpy.data.objects.new("Noon", sun)
     scene.collection.objects.link(light)
-    light.rotation_euler = Vector((-0.77, 0.46, 1)).to_track_quat("Z", "Y").to_euler()
+    light.rotation_euler = Vector((-0.68, -0.59, 1)).to_track_quat("Z", "Y").to_euler()
     size = 2048
     image = bpy.data.images.new("Bounce", size, size, float_buffer=True)
     image.colorspace_settings.name = "Non-Color"

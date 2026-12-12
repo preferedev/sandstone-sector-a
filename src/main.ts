@@ -73,16 +73,22 @@ window.addEventListener("mouseup", (e) => {
 document.addEventListener("mousemove", (e) => {
   if (document.pointerLockElement) game.mouse(e.movementX, e.movementY);
 });
-function showcase() {
+function showcase(warmup = false) {
   const hero = avatars[1];
   hero.visible = true;
   world.add(hero);
-  hero.position.copy(place(5.15, -5.14));
-  hero.rotation.y = 2.44;
+  fx.ring.visible = false;
+  hero.position.copy(place(4.88, -5.02));
+  hero.rotation.y = 2.52;
   camera.position.set(4.18, 1.24, 7.01);
-  camera.lookAt(3.51, 1.21, 4);
+  camera.lookAt(4.04, 1.21, 4);
   camera.fov = 47;
   camera.updateProjectionMatrix();
+  if (warmup) {
+    // Compile the offscreen first-person pass before pointer lock.
+    game.select(0);
+    draw(true);
+  }
   draw(false);
 }
 function setupCapture(i: number) {
@@ -95,8 +101,8 @@ function setupCapture(i: number) {
   const p = game.player.pos;
   let aim = new V(2.5, 1.56, -4);
   if (i === 2) {
-    p.copy(place(7.87, 12.65));
-    aim.set(-4, 3.41, -11.91);
+    p.copy(place(-4.9, 15.75));
+    aim.set(-3.4, 3.27, -7.15);
     game.select(1);
   }
   if (i === 3) {
@@ -106,7 +112,7 @@ function setupCapture(i: number) {
     aim.set(5.86, 3.65, -13);
   }
   if (i === 4) {
-    p.copy(place(5.98, -1.97));
+    p.copy(place(5.28, -1.51));
     aim.set(6.74, 1.23, -0.5);
   }
   if (i === 5) {
@@ -114,13 +120,18 @@ function setupCapture(i: number) {
     fx.bloom(new V(1.35, 0, -1), 2);
     fx.tickEffects(0.016);
   }
+  if (i === 7) game.inspect = 1.12;
   const delta = aim.sub(p).sub(new V(0, 1.62, 0));
   game.yaw = Math.atan2(-delta.x, -delta.z);
   game.pitch = Math.atan2(delta.y, Math.hypot(delta.x, delta.z));
   game.equip = 0;
   game.pose(0);
   game.think();
-  if (i === 5) game.coverage = 100;
+  if (i === 4 || i === 7) {
+    const lens = i === 4 ? camera : first;
+    lens.fov = i === 4 ? 43 : 44;
+    lens.updateProjectionMatrix();
+  }
 }
 let hudAt = 0;
 function animate(now: number) {
@@ -143,12 +154,10 @@ window.addEventListener("resize", () => {
 });
 async function boot() {
   await load((v) => el("start").style.setProperty("--load", v * 100 + "%"));
-  showcase();
-  // Warm up render variants before the session starts.
-  first.updateProjectionMatrix();
+  showcase(true);
   ready = true;
   menuUI.ready();
-  if (fixture >= 1 && fixture <= 6) setupCapture(fixture);
+  if (fixture >= 1 && fixture <= 7) setupCapture(fixture);
   renderer.setAnimationLoop(animate);
   document.body.dataset.ready = "true";
 }
