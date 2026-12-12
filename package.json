@@ -1,6 +1,29 @@
 {
-  "name":"sandstone-sector-a","version":"1.0.0","private":true,"type":"module",
-  "scripts":{"dev":"vite","build":"tsc --noEmit && vite build","preview":"vite preview","qa":"node qa/capture.mjs"},
-  "dependencies":{"three":"0.180.0","@fontsource/barlow-condensed":"5.2.5","@fontsource/ibm-plex-mono":"5.2.5","lucide":"0.544.0"},
-  "devDependencies":{"@types/three":"0.180.0","@tailwindcss/vite":"4.1.14","tailwindcss":"4.1.14","typescript":"5.9.3","vite":"7.3.2","playwright":"1.56.1","prettier":"3.6.2"}
+  "name": "sandstone-sector-a",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "qa": "node qa/capture.mjs",
+    "postinstall": "node -e \"require('node:fs').cpSync('node_modules/three/examples/jsm/libs/draco/gltf','public/draco',{recursive:true})\""
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "5.2.5",
+    "@fontsource/ibm-plex-mono": "5.2.5",
+    "lucide": "0.544.0",
+    "three": "0.180.0",
+    "three-mesh-bvh": "^0.9.2"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.1.14",
+    "@types/three": "0.180.0",
+    "playwright": "1.56.1",
+    "prettier": "3.6.2",
+    "tailwindcss": "4.1.14",
+    "typescript": "5.9.3",
+    "vite": "7.3.2"
+  }
 }

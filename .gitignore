@@ -1,4 +1,5 @@
 node_modules/
+public/draco/
 dist/
 __pycache__/
 .blender-cache/

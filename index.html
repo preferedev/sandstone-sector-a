@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#131618" />
+    <title>Sandstone • Sector A</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <div id="hud" hidden>
+      <div id="scope" hidden><div></div></div>
+      <div id="damage" hidden></div>
+      <div id="compass">
+        <canvas id="radar" width="320" height="320"></canvas
+        ><strong id="location"></strong>
+      </div>
+      <div id="clock"></div>
+      <div id="stats"></div>
+      <div id="feed"></div>
+      <div id="cross"><i></i><i></i><i></i><i></i><b></b></div>
+      <div id="hit"></div>
+      <div id="confirm"></div>
+      <div id="health"></div>
+      <div id="loadout"></div>
+      <div id="message" hidden></div>
+    </div>
+    <main id="menu">
+      <div id="scrim"></div>
+      <div class="flex items-center justify-between relative">
+        <div class="brand"><span class="logo"></span>SANDSTONE</div>
+        <div class="flex gap-3">
+          <button
+            class="square"
+            title="Controls"
+            aria-label="Controls"
+            id="controls"
+          >
+            <i data-lucide="keyboard"></i>
+          </button>
+          <button
+            class="square"
+            title="Audio"
+            aria-label="Toggle sound"
+            id="sound"
+          ></button>
+          <button
+            class="square"
+            title="Settings"
+            aria-label="Settings"
+            id="settings"
+          >
+            <i data-lucide="settings-2"></i>
+          </button>
+        </div>
+      </div>
+      <section>
+        <div class="eyebrow flex items-center gap-3">
+          <span></span> MOROCCO &nbsp; / &nbsp; TRAINING GROUNDS
+        </div>
+        <h1>SECTOR <em>A</em></h1>
+        <div id="modes">
+          <button class="choice active" data-mode="0">
+            <i data-lucide="crosshair"></i
+            ><span
+              >Angle Clear<small
+                >Six positions &nbsp; / &nbsp; Precision drill</small
+              ></span
+            >
+          </button>
+          <button class="choice" data-mode="1">
+            <i data-lucide="swords"></i
+            ><span
+              >Arena Skirmish<small
+                >5v5 with AI &nbsp; / &nbsp; First to three</small
+              ></span
+            >
+          </button>
+          <button class="choice" data-mode="2">
+            <i data-lucide="cloud-fog"></i
+            ><span
+              >Smoke Training<small
+                >Three targets &nbsp; / &nbsp; Coverage drill</small
+              ></span
+            >
+          </button>
+        </div>
+        <button id="start" disabled>
+          <span>Loading courtyard</span><i data-lucide="chevrons-right"></i>
+        </button>
+        <button id="restart" hidden>Restart session</button>
+      </section>
+      <footer class="relative flex items-center justify-between">
+        <div><kbd>1 – 3</kbd> SELECT MODE <kbd>ENTER</kbd> PLAY</div>
+        <div class="flex items-center gap-3">
+          <i data-lucide="map-pin"></i> MARRAKECH &nbsp; / &nbsp; 31°37′ N
+          &nbsp; 07°59′ W
+        </div>
+      </footer>
+    </main>
+    <dialog id="panel">
+      <div class="flex justify-between items-center">
+        <h2></h2>
+        <button class="square" id="close" aria-label="Close">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div id="prefs"></div>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
