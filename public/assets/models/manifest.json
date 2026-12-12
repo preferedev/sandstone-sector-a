@@ -1,0 +1,108 @@
+{
+  "vanguard_rifle": {
+    "file": "rifle.glb",
+    "rotation": [0, 180, 0],
+    "length": 0.96,
+    "boundsMaterial": "Rifle",
+    "hide": ["Scope", "Silencer"],
+    "hand": [0.55, 0.47, 0.71],
+    "muzzle": [0.59, 0.76, 0],
+    "offset": [-0.024, -0.038, 0.213],
+    "idle": "Idle",
+    "reload": "Reload_Fast",
+    "inspect": "rifle_inspect"
+  },
+  "whisper_carbine": {
+    "file": "rifle.glb",
+    "rotation": [0, 180, 0],
+    "length": 0.87,
+    "boundsMaterial": "Rifle",
+    "hide": ["Scope"],
+    "hand": [0.55, 0.47, 0.71],
+    "muzzle": [0.59, 0.76, -0.216],
+    "offset": [-0.024, -0.038, 0.213],
+    "idle": "Idle",
+    "reload": "Reload_Fast",
+    "inspect": "rifle_inspect"
+  },
+  "longshot_bolt": {
+    "file": "rifle.glb",
+    "rotation": [0, 180, 0],
+    "length": 1,
+    "boundsMaterial": "Rifle",
+    "hide": ["Silencer"],
+    "hand": [0.55, 0.49, 0.71],
+    "muzzle": [0.59, 0.76, 0],
+    "offset": [-0.024, -0.038, 0.213],
+    "idle": "Idle",
+    "reload": "Reload_Fast",
+    "inspect": "rifle_inspect"
+  },
+  "heavy_sidearm": {
+    "file": "pistol.glb",
+    "rotation": [0, 180, 0],
+    "length": 0.22,
+    "boundsMaterial": "Material",
+    "hand": [0.52, 0.46, 0.77],
+    "muzzle": [0.38, 0.84, 0],
+    "idle": "Idle",
+    "reload": "Reload_full",
+    "offset": [-0.03, -0.006, 0.101]
+  },
+  "smoke_canister": {
+    "file": "smoke.glb",
+    "length": 0.18,
+    "rotation": [0, 150, 0],
+    "hand": [0.5, 0.35, 0.5],
+    "hands": "glove"
+  },
+  "glove": {
+    "file": "glove.glb",
+    "rotation": [0, 180, 0],
+    "idle": "Idle",
+    "length": 0.6,
+    "hand": [0.17, 0.48, 0.17]
+  },
+  "slate": {
+    "file": "officer.glb",
+    "rotation": [0, 180, 0],
+    "offset": [0, 0, -0.2],
+    "tint": [1.55, 2.25, 2.5],
+    "held": "carried"
+  },
+  "olive": {
+    "file": "officer.glb",
+    "rotation": [0, 180, 0],
+    "offset": [0, 0, -0.2],
+    "tint": [3.5, 3.6, 1.31],
+    "held": "carried"
+  },
+  "carried": {
+    "file": "rifle.glb",
+    "length": 0.85,
+    "boundsMaterial": "Rifle",
+    "idle": "Idle",
+    "rotation": [0, 180, 0],
+    "hide": ["arms", "Scope", "Silencer"],
+    "hand": [0.5, 0.42, 0.71],
+    "offset": [0.042, 1.32, -0.33]
+  },
+  "crate": { "file": "crate.glb", "rotation": [0, 90, 0], "tiles": [1, 2, 2] },
+  "drum": {
+    "file": "drum.glb",
+    "tint": [1.16, 0.79, 0.62],
+    "rotation": [0, 135, 0]
+  },
+  "sedan": { "file": "sedan.glb", "rotation": [0, 180, 0] },
+  "arch": { "file": "arch.glb", "tint": [0.79, 0.59, 0.39] },
+  "rubble": { "file": "rubble.glb" },
+  "support": {
+    "file": "rifle.glb",
+    "rotation": [0, 180, 0],
+    "length": 0.96,
+    "hand": [0.55, 0.47, 0.71],
+    "boundsMaterial": "Rifle",
+    "hide": ["Rifle", "Pmag", "Silencer", "Scope"],
+    "idle": "Idle"
+  }
+}

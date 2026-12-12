@@ -6,6 +6,7 @@ import {
   camera,
   draw,
   load,
+  replaceModels,
   renderer,
   place,
   first,
@@ -50,7 +51,31 @@ window.addEventListener("blur", () => {
   game.keys.clear();
   game.fire = false;
 });
+let swapping = false;
+async function hotSwap() {
+  if (!ready || swapping || fx.flying) return;
+  swapping = true;
+  try {
+    await replaceModels();
+    for (const bot of game.bots) bot.reskin();
+    if (!game.playing || capture === 6) showcase();
+    else {
+      game.pose(0);
+      game.render();
+    }
+    window.dispatchEvent(new Event("models-reloaded"));
+  } catch (e) {
+    console.error("Model swap failed", e);
+  } finally {
+    swapping = false;
+  }
+}
 window.addEventListener("keydown", (e) => {
+  if (e.code === "F8" && !e.repeat) {
+    e.preventDefault();
+    void hotSwap();
+    return;
+  }
   if (!document.pointerLockElement || e.repeat) return;
   e.preventDefault();
   if (e.code === "KeyN") {

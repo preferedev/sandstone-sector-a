@@ -1,19 +1,13 @@
 import * as T from "three";
 import { archDust, lighting } from "./lighting";
-import { courtyardMaterials, costumeMaterial } from "./surfaces";
+import { courtyardMaterials } from "./surfaces";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
-import { acceleratedRaycast, computeBoundsTree } from "three-mesh-bvh";
+import { loadModels, prepareWorld } from "./assets";
+import { clone } from "three/addons/utils/SkeletonUtils.js";
 export const V = T.Vector3;
 export const clamp = T.MathUtils.clamp;
-export const models = [
-  "vanguard_rifle",
-  "whisper_carbine",
-  "longshot_bolt",
-  "heavy_sidearm",
-  "smoke_canister",
-];
 export const sites = [
   ["Mid Crate", 1.35, 1],
   ["Underpass Cross", -9.96, -2.2],
@@ -91,36 +85,42 @@ export const flash = new T.PointLight(0xffaa52, 0, 2);
 view.add(flash);
 export const avatars: T.Group[] = [];
 export function cloneAvatar(team: number) {
-  const model = avatars[team].clone();
-  // Clones share the geometry's BVH but Three.js omits per-mesh method overrides.
-  model.traverse((obj) => {
-    if (obj instanceof T.Mesh) obj.raycast = acceleratedRaycast;
-  });
-  return model;
+  return prepareWorld(clone(avatars[team]) as T.Group);
 }
 export const equipment: T.Group[] = [];
 export const walls: T.Box3[] = [];
 export let arena: T.Group;
+let active: Awaited<ReturnType<typeof loadModels>>;
+export function motion(index: number) {
+  return active.equipment[index].control;
+}
+
+export async function replaceModels() {
+  const next = await loadModels(walls);
+  const previous = active;
+  const selected = equipment.findIndex((m) => m.visible);
+  if (previous) {
+    previous.props.removeFromParent();
+    for (const obj of [...avatars, ...equipment]) obj.removeFromParent();
+  }
+  active = next;
+  avatars.splice(0, avatars.length, ...next.avatars);
+  equipment.splice(0, equipment.length, ...next.equipment.map((e) => e.model));
+  equipment.forEach(
+    (obj, i) => (obj.visible = i === (selected < 0 ? 0 : selected)),
+  );
+  arms.add(...equipment);
+  arena.add(next.props);
+  arena.updateMatrixWorld();
+  sun.shadow.needsUpdate = true;
+  previous?.dispose();
+}
 
 export async function load(update: (v: number) => void) {
-  T.Cache.enabled = true;
   const draco = new DRACOLoader().setDecoderPath("/draco/");
   const loader = new GLTFLoader().setDRACOLoader(draco);
-  const paths = [
-    "sector_a_arena",
-    "avatar_slate",
-    "avatar_olive",
-    ...models.map((m) => m + "_vm"),
-  ];
-  let done = 0;
-  const [scenes, sky, lightmap, boxes] = await Promise.all([
-    Promise.all(
-      paths.map(async (name) => {
-        const model = await loader.loadAsync("/assets/models/" + name + ".glb");
-        update(++done / 10);
-        return model.scene;
-      }),
-    ),
+  const [building, sky, lightmap, boxes] = await Promise.all([
+    loader.loadAsync("/assets/models/sector_a_arena.glb"),
     new HDRLoader().loadAsync("/assets/textures/goegap_sky.hdr"),
     new T.TextureLoader().loadAsync("/assets/textures/sector_a_lightmap.webp"),
     fetch("/assets/models/collision.json").then(
@@ -136,7 +136,12 @@ export async function load(update: (v: number) => void) {
       ),
     );
   }
-  const weather = await courtyardMaterials(walls);
+  update(0.38);
+  arena = building.scene;
+  const [weather] = await Promise.all([
+    courtyardMaterials(walls),
+    replaceModels(),
+  ]);
   sky.mapping = T.EquirectangularReflectionMapping;
   const pmrem = new T.PMREMGenerator(renderer);
   const env = pmrem.fromEquirectangular(sky);
@@ -149,47 +154,29 @@ export async function load(update: (v: number) => void) {
   lightmap.flipY = false;
   lightmap.channel = 1;
   lightmap.anisotropy = 4;
-  arena = scenes[0];
-  avatars.push(...scenes.slice(1, 3));
-  equipment.push(...scenes.slice(3));
-  arms.add(...equipment);
   world.add(arena);
-  const textures = new Map<ImageBitmap, T.Texture>();
-  for (const scene of scenes) {
-    scene.traverse((obj) => {
+  for (const child of building.scene.children) {
+    if (child === active.props) continue;
+    child.traverse((obj) => {
       if (!(obj instanceof T.Mesh)) return;
       const mat = obj.material as T.MeshStandardMaterial;
-      for (const key of [
-        "map",
-        "normalMap",
-        "metalnessMap",
-        "roughnessMap",
-      ] as const) {
-        const tex = mat[key];
-        if (!tex) continue;
-        tex.anisotropy = 4;
-        if (!textures.has(tex.image)) textures.set(tex.image, tex);
-        mat[key] = textures.get(tex.image)!;
+      for (const tex of [
+        mat.map,
+        mat.normalMap,
+        mat.roughnessMap,
+        mat.metalnessMap,
+      ])
+        if (tex) tex.anisotropy = 4;
+      if (obj.geometry.attributes.uv1) {
+        obj.material = mat.clone();
+        obj.material.lightMap = lightmap;
+        obj.material.lightMapIntensity = 2.05;
       }
-      if (scene !== arena) costumeMaterial(mat, avatars.includes(scene));
-      if (avatars.includes(scene)) {
-        computeBoundsTree.call(obj.geometry);
-      }
-      if (scene === arena) {
-        if (obj.geometry.attributes.uv1) {
-          obj.material = mat.clone();
-          obj.material.lightMap = lightmap;
-          obj.material.lightMapIntensity = 2.05;
-        }
-        if (["leaf", "date"].includes(mat.name)) mat.side = T.DoubleSide;
-        weather(obj.material);
-        computeBoundsTree.call(obj.geometry);
-        obj.raycast = acceleratedRaycast;
-      }
-      obj.receiveShadow = obj.castShadow =
-        scene === arena || avatars.includes(scene);
+      if (["leaf", "date"].includes(mat.name)) mat.side = T.DoubleSide;
+      weather(obj.material);
     });
   }
+  prepareWorld(arena);
   arena.updateMatrixWorld();
   update(0.94);
   await renderer.compileAsync(world, camera);

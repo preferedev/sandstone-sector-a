@@ -1,0 +1,53 @@
+Sandstone Sector A | Model credits
+
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+These Sketchfab assets were retrieved through the public Objaverse archive
+(https://huggingface.co/datasets/allenai/objaverse). The GLBs are adapted
+for real-time rendering with embedded, resized textures and local transforms.
+Retain the author, source, license and change notices when sharing adaptations.
+
+rifle.glb
+Animated FPS hands (rifle animation pack) by Cransh
+https://sketchfab.com/3d-models/animated-fps-hands-rifle-animation-pack-5f2d0ed780a94724b36ab505f7564057
+Rig and animations by Cransh. FP Arms by https://sketchfab.com/bumstrum
+Equipment model by https://sketchfab.com/doomsentinel
+Adjusted skin weights and sleeve placement. The game selects visible parts per slot.
+
+pistol.glb and glove.glb
+FPS pistol animations by Cransh
+https://sketchfab.com/3d-models/fps-pistol-animations-0d7a343dcb6f401197a73c91aee93f6d
+Rig and animations by Cransh. FP Arms by https://sketchfab.com/bumstrum
+Equipment model by https://sketchfab.com/raimeiyonke
+Converted materials to metallic-roughness, normalized skin data and extracted the glove.
+
+officer.glb
+Special Forces by George Zhuzha
+https://sketchfab.com/3d-models/special-forces-e010444792384c8ab65ca446febcd240
+Reposed the arms, added a stride rig and adjusted fabric colors and roughness.
+
+smoke.glb
+M18 Smoke Grenade by Eric Wallbank
+https://sketchfab.com/3d-models/m18-smoke-grenade-d0614d2c359e4e5ba4e14064dc2c8d59
+
+sedan.glb
+Dirty Car - Cadillac 75 Sedan 1953 by ROH3D
+https://sketchfab.com/3d-models/dirty-car-cadillac-75-sedan-1953-e08f2486cc0c49a7a2102561fb9b3377
+
+arch.glb
+Stone Arch by Hvenix (now listed as KAI_DSGN)
+https://sketchfab.com/3d-models/stone-arch-a54dc19752cf4908aaa32ebf46cee13d
+Reshaped and tinted to fit the gateways.
+
+Poly Haven | CC0 1.0
+https://polyhaven.com/license
+
+The following glTF models were packed as GLBs with embedded maps and
+generated tangents. The rock cluster was simplified for repeated placement.
+
+crate.glb    https://polyhaven.com/a/wooden_crate_02
+drum.glb     https://polyhaven.com/a/barrel_03
+rubble.glb   https://polyhaven.com/a/sand_rocks_small_01
+
+Poly Haven also supplied the courtyard surface maps and Goegap HDRI.

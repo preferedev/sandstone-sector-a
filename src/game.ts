@@ -6,6 +6,7 @@ import {
   world,
   arms,
   cloneAvatar,
+  motion,
   sun,
   walls as wallList,
   equipment,
@@ -117,16 +118,32 @@ class Bot extends Actor {
     this.course = team ? route.length - 2 : 0;
     world.add(this.model);
   }
+  remove() {
+    this.model.removeFromParent();
+    this.model.traverse((o) => {
+      if (o instanceof T.SkinnedMesh) o.skeleton.dispose();
+    });
+  }
+  reskin() {
+    const next = cloneAvatar(this.team);
+    next.position.copy(this.model.position);
+    next.rotation.copy(this.model.rotation);
+    next.visible = this.model.visible;
+    this.remove();
+    this.model = next;
+    world.add(next);
+    next.updateMatrixWorld();
+  }
   animate(speed: number) {
     this.step += speed * 5.3;
     for (const [name, side] of [
       ["LegL", 1],
       ["LegR", -1],
     ] as const) {
-      const leg = this.model.getObjectByName(name)!;
+      const leg = this.model.getObjectByName(name);
+      if (!leg) continue;
       const angle = side * Math.sin(this.step) * 0.39 * (speed > 0 ? 1 : 0);
       leg.rotation.x = angle;
-      leg.position.set(0, 0.9 * (1 - Math.cos(angle)), -0.9 * Math.sin(angle));
     }
     this.model.position.copy(this.pos);
     this.model.updateMatrixWorld();
@@ -225,7 +242,7 @@ export class Match {
     this.mode = mode;
     this.player = new Actor("You", 0);
     this.player.pos = mode === 2 ? place(3, -6) : place(2.58, -15.88);
-    for (const b of this.bots) b.model.removeFromParent();
+    for (const b of this.bots) b.remove();
     this.bots = [];
     fx.resetFx();
     if (!again) {
@@ -451,12 +468,18 @@ export class Match {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     const ease = T.MathUtils.smoothstep;
+    const rig = motion(this.slot);
+    rig.pose(this.reload, this.inspect);
     const progress = 1 - this.inspect / 1.78;
-    const inspect = ease(progress, 0, 0.3) * (1 - ease(progress, 0.69, 1));
+    const inspect =
+      (rig.inspect ? 0.41 : this.slot === 4 ? 0.53 : 1) *
+      ease(progress, 0, 0.3) *
+      (1 - ease(progress, 0.69, 1));
     const turn = inspect * Math.sin(progress * Math.PI * 2);
     const phase = 1 - this.reload / 1.75;
-    const loading = ease(phase, 0, 0.24) * (1 - ease(phase, 0.72, 1));
-    const change = ease(phase, 0.18, 0.44) * (1 - ease(phase, 0.51, 0.7));
+    const blend = ease(phase, 0, 0.24) * (1 - ease(phase, 0.72, 1));
+    const loading = rig.reload ? 0 : blend;
+    const lift = rig.reload && this.slot < 3 ? blend : 0;
     const settle = Math.sin(Math.PI * ease(phase, 0.69, 0.96));
     const drop = loading * 0.054 + this.equip * 0.8 - settle * 0.016;
     const short = this.slot === 3;
@@ -473,10 +496,12 @@ export class Match {
         this.sway.y +
         Math.cos(this.walk * 2) * bob * 0.006 +
         0.054 * inspect +
-        0.008 * turn,
+        0.008 * turn +
+        lift * 0.032,
       -(utility ? 0.504 : short ? 0.459 : 0.472) +
         this.kick * 0.063 -
-        0.12 * inspect,
+        0.12 * inspect -
+        lift * 0.056,
     );
     arms.rotation.set(
       0.061 +
@@ -486,21 +511,14 @@ export class Match {
         0.17 * loading -
         0.076 * settle,
       0.113 + inspect * 0.84 + turn * 0.16 + 0.23 * loading,
-      -0.042 -
+      -0.042 +
+        lift * 0.33 -
         0.84 * loading +
         0.37 * inspect -
         0.38 * turn +
         0.012 * bob * Math.sin(this.walk),
       "YXZ",
     );
-    const model = equipment[this.slot];
-    const cycle = model.getObjectByName("Cycle");
-    if (cycle) cycle.position.z = this.kick * 0.053 + 0.052 * settle;
-    const insert = model.getObjectByName("Insert");
-    if (insert) {
-      insert.position.y = -change * 0.31;
-      insert.rotation.x = change * 0.34;
-    }
     arms.updateMatrixWorld();
   }
   damage(a: Actor, by: Actor, amount: number, zone = 1) {

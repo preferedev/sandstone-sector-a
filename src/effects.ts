@@ -8,9 +8,9 @@ import {
   surface,
   sites,
   equipment,
+  motion,
   flash,
   tickDust,
-  arms,
   first,
 } from "./world";
 import { play } from "./audio";
@@ -144,9 +144,7 @@ export function impact(p: T.Vector3, hit?: T.Intersection) {
   }
 }
 export function fireFx(index: number, end: T.Vector3) {
-  const tip = new V(0, 0.014, -[0.64, 0.74, 0.88, 0.17][index]).applyMatrix4(
-    arms.matrixWorld,
-  );
+  const tip = motion(index).muzzle.getWorldPosition(new V());
   flash.position.copy(tip);
   flash.intensity = index === 1 ? 0.23 : 2.8;
   light.scale.setScalar(index === 1 ? 0.067 : 0.24);
@@ -230,9 +228,11 @@ export let flying:
   | undefined;
 export function toss(land: (score: number) => void) {
   if (flying) return false;
-  const model = equipment[4].clone();
+  const model = new T.Group();
+  const item = equipment[4].children[0].clone();
+  model.add(item);
   model.visible = true;
-  model.getObjectByName("Hands")!.removeFromParent();
+  item.position.sub(new T.Box3().setFromObject(item, true).getCenter(new V()));
   const path = trajectory();
   model.position.copy(path.points[0]);
   flying = { path, model, step: 0, land };
